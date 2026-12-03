@@ -118,9 +118,34 @@ def plot_branch_asynchronicity(
     return out_path
 
 
-def print_verification_table(dataset: str, summary_path: str) -> None:
-    with open(summary_path) as f:
-        s = json.load(f)
+def load_or_build_summary(log_dir: str) -> Dict:
+    summary_path = os.path.join(log_dir, "phase1_summary.json")
+    if os.path.exists(summary_path):
+        with open(summary_path) as f:
+            return json.load(f)
+    metric_files = sorted(glob.glob(os.path.join(log_dir, "metrics_seed*.json")))
+    if not metric_files:
+        raise FileNotFoundError(f"No metrics found in {log_dir}")
+    all_m, seeds = [], []
+    for mf in metric_files:
+        with open(mf) as f:
+            all_m.append(json.load(f))
+        seed_str = os.path.basename(mf).replace("metrics_seed", "").replace(".json", "")
+        seeds.append(int(seed_str))
+    summary = {}
+    for k in ["MAE", "MSE", "R2", "EVS", "Recall", "Precision"]:
+        vals = [m[k] for m in all_m]
+        summary[k] = {"mean": float(np.mean(vals)), "std": float(np.std(vals))}
+    summary["num_params"] = all_m[0]["num_params"]
+    summary["mean_inference_time_s"] = float(np.mean([m["inference_time_s"] for m in all_m]))
+    summary["seeds"] = seeds
+    with open(summary_path, "w") as f:
+        json.dump(summary, f, indent=2)
+    return summary
+
+
+def print_verification_table(dataset: str, log_dir: str) -> None:
+    s = load_or_build_summary(log_dir)
     ref = PAPER_TABLE_II[dataset]
     print(f"\n=== PHASE 1 VERIFICATION TABLE: {dataset.upper()} ===")
     print(f"Seeds: {s['seeds']} | Params: {s['num_params']:,} | Inf time: {s['mean_inference_time_s']:.2f}s")
@@ -146,8 +171,7 @@ def main():
     fig_dir = os.path.join(base, "figures")
     os.makedirs(fig_dir, exist_ok=True)
 
-    summary_path = os.path.join(log_dir, "phase1_summary.json")
-    print_verification_table(args.dataset, summary_path)
+    print_verification_table(args.dataset, log_dir)
     p1 = plot_loss_curves(args.dataset, log_dir, fig_dir)
     print(f"Saved loss curve -> {p1}")
 
