@@ -16,8 +16,9 @@ from src.data.geo_utils import (
     map_points_to_regions,
 )
 
-RAW_DIR = "/Users/umangkumar/testing/data/raw/chicago"
-OUT_PATH = "/Users/umangkumar/testing/data/processed/chicago_2022.npz"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+RAW_DIR = os.path.join(REPO_ROOT, "data", "raw", "chicago")
+OUT_PATH = os.path.join(REPO_ROOT, "data", "processed", "chicago_2022.npz")
 
 
 def process_accidents(polygons) -> tuple[np.ndarray, np.ndarray, int]:

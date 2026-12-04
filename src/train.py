@@ -15,6 +15,8 @@ from src.models.dualrisk import DualRisk
 from src.utils.metrics import compute_metrics
 from src.utils.seed import get_device, set_seed
 
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
 
 def _gnorm(params) -> float:
     sq = 0.0
@@ -95,7 +97,7 @@ def train_single_run(
     batch_size: int = 32,
     epochs: int = 100,
     patience: int = 15,
-    save_dir: str = "/Users/umangkumar/testing",
+    save_dir: str = REPO_ROOT,
     prefer_mps: bool = True,
 ) -> Dict:
     set_seed(seed)
@@ -151,10 +153,19 @@ def train_single_run(
     os.makedirs(ckpt_dir, exist_ok=True)
     os.makedirs(log_dir, exist_ok=True)
     ckpt_path = os.path.join(ckpt_dir, f"dualrisk_seed{seed}.pt")
+    resume_path = os.path.join(ckpt_dir, f"resume_seed{seed}.pt")
+    metrics_path = os.path.join(log_dir, f"metrics_seed{seed}.json")
+
+    if os.path.exists(metrics_path):
+        with open(metrics_path) as f:
+            m = json.load(f)
+        print(f"[{dataset_name} seed={seed}] Already completed, skipping (MAE={m['MAE']:.4f}, Recall={m['Recall']:.2f}%)")
+        return m
 
     best_val_loss = float("inf")
     best_epoch = -1
     no_improve = 0
+    start_epoch = 1
     history = {
         "train_loss": [],
         "val_loss": [],
@@ -169,8 +180,22 @@ def train_single_run(
     }
 
     rng = np.random.default_rng(seed)
+    elapsed_prev = 0.0
+    if os.path.exists(resume_path):
+        ckpt = torch.load(resume_path, map_location="cpu", weights_only=False)
+        model.load_state_dict(ckpt["model_state"])
+        optimizer.load_state_dict(ckpt["optim_state"])
+        best_val_loss = ckpt["best_val_loss"]
+        best_epoch = ckpt["best_epoch"]
+        no_improve = ckpt["no_improve"]
+        start_epoch = ckpt["epoch"] + 1
+        history = ckpt["history"]
+        rng.bit_generator.state = ckpt["rng_state"]
+        elapsed_prev = ckpt.get("elapsed_s", 0.0)
+        print(f"[{dataset_name} seed={seed}] Resuming from epoch {start_epoch} (best_ep={best_epoch}, best_val={best_val_loss:.4f})")
+
     t0 = time.time()
-    for epoch in range(1, epochs + 1):
+    for epoch in range(start_epoch, epochs + 1):
         model.train()
         perm = rng.permutation(train_idx)
         ep_loss_t = torch.zeros((), device=device)
@@ -235,6 +260,22 @@ def train_single_run(
         else:
             no_improve += 1
 
+        # Save resumable epoch state
+        torch.save(
+            {
+                "epoch": epoch,
+                "model_state": model.state_dict(),
+                "optim_state": optimizer.state_dict(),
+                "best_val_loss": best_val_loss,
+                "best_epoch": best_epoch,
+                "no_improve": no_improve,
+                "history": history,
+                "rng_state": rng.bit_generator.state,
+                "elapsed_s": elapsed_prev + (time.time() - t0),
+            },
+            resume_path,
+        )
+
         if epoch == 1 or epoch % 10 == 0 or no_improve == patience:
             print(
                 f"[{dataset_name} seed={seed}] ep={epoch:03d} "
@@ -247,7 +288,7 @@ def train_single_run(
             print(f"[{dataset_name} seed={seed}] Early stopping at epoch {epoch} (best={best_epoch})")
             break
 
-    train_time = time.time() - t0
+    train_time = elapsed_prev + (time.time() - t0)
 
     model.load_state_dict(torch.load(ckpt_path, map_location=device, weights_only=True))
     t_inf0 = time.time()
@@ -266,12 +307,14 @@ def train_single_run(
     # Save history, metrics, and test predictions for diagnostics/visualizations
     with open(os.path.join(log_dir, f"history_seed{seed}.json"), "w") as f:
         json.dump(history, f, indent=2)
-    with open(os.path.join(log_dir, f"metrics_seed{seed}.json"), "w") as f:
+    with open(metrics_path, "w") as f:
         json.dump(test_metrics, f, indent=2)
     np.savez_compressed(
         os.path.join(log_dir, f"test_preds_seed{seed}.npz"),
         **test_res["outputs"],
     )
+    if os.path.exists(resume_path):
+        os.remove(resume_path)
 
     print(
         f"[{dataset_name} seed={seed}] TEST: "
@@ -295,10 +338,10 @@ def main():
     args = parser.parse_args()
 
     if args.dataset == "brooklyn":
-        npz_path = "/Users/umangkumar/testing/data/processed/brooklyn_2021.npz"
+        npz_path = os.path.join(REPO_ROOT, "data", "processed", "brooklyn_2021.npz")
         hidden_dim = 64
     else:
-        npz_path = "/Users/umangkumar/testing/data/processed/chicago_2022.npz"
+        npz_path = os.path.join(REPO_ROOT, "data", "processed", "chicago_2022.npz")
         hidden_dim = 128
 
     all_metrics = []
@@ -316,16 +359,27 @@ def main():
         )
         all_metrics.append(m)
 
+    # Aggregate all completed seeds present in log_dir
+    import glob
+    log_dir = os.path.join(REPO_ROOT, "logs", args.dataset)
+    metric_files = sorted(glob.glob(os.path.join(log_dir, "metrics_seed*.json")))
+    loaded_metrics = []
+    loaded_seeds = []
+    for mf in metric_files:
+        with open(mf) as f:
+            loaded_metrics.append(json.load(f))
+        loaded_seeds.append(int(os.path.basename(mf).replace("metrics_seed", "").replace(".json", "")))
+
     summary = {}
     for k in ["MAE", "MSE", "R2", "EVS", "Recall", "Precision"]:
-        vals = [m[k] for m in all_metrics]
+        vals = [m[k] for m in loaded_metrics]
         summary[k] = {"mean": float(np.mean(vals)), "std": float(np.std(vals))}
 
-    summary["num_params"] = all_metrics[0]["num_params"]
-    summary["mean_inference_time_s"] = float(np.mean([m["inference_time_s"] for m in all_metrics]))
-    summary["seeds"] = args.seeds
+    summary["num_params"] = loaded_metrics[0]["num_params"]
+    summary["mean_inference_time_s"] = float(np.mean([m["inference_time_s"] for m in loaded_metrics]))
+    summary["seeds"] = loaded_seeds
 
-    out_sum = f"/Users/umangkumar/testing/logs/{args.dataset}/phase1_summary.json"
+    out_sum = os.path.join(log_dir, "phase1_summary.json")
     with open(out_sum, "w") as f:
         json.dump(summary, f, indent=2)
     print(f"\n=== {args.dataset.upper()} MULTI-SEED SUMMARY ===")

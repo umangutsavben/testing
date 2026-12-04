@@ -16,8 +16,9 @@ from src.data.geo_utils import (
     map_points_to_regions,
 )
 
-RAW_DIR = "/Users/umangkumar/testing/data/raw/brooklyn"
-OUT_PATH = "/Users/umangkumar/testing/data/processed/brooklyn_2021.npz"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+RAW_DIR = os.path.join(REPO_ROOT, "data", "raw", "brooklyn")
+OUT_PATH = os.path.join(REPO_ROOT, "data", "processed", "brooklyn_2021.npz")
 
 
 def process_accidents(polygons) -> tuple[np.ndarray, np.ndarray, int]:
@@ -225,7 +226,7 @@ def process_roads(polygons) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndar
 
 def main():
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    zone_ids, polygons = load_brooklyn_67_zones("/Users/umangkumar/testing/data/raw/taxi_zones.zip")
+    zone_ids, polygons = load_brooklyn_67_zones(os.path.join(REPO_ROOT, "data", "raw", "taxi_zones.zip"))
 
     print("1/5 Processing accidents...")
     y, n_acc, total_acc = process_accidents(polygons)

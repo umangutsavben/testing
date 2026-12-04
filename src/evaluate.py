@@ -120,11 +120,11 @@ def plot_branch_asynchronicity(
 
 def load_or_build_summary(log_dir: str) -> Dict:
     summary_path = os.path.join(log_dir, "phase1_summary.json")
-    if os.path.exists(summary_path):
-        with open(summary_path) as f:
-            return json.load(f)
     metric_files = sorted(glob.glob(os.path.join(log_dir, "metrics_seed*.json")))
     if not metric_files:
+        if os.path.exists(summary_path):
+            with open(summary_path) as f:
+                return json.load(f)
         raise FileNotFoundError(f"No metrics found in {log_dir}")
     all_m, seeds = [], []
     for mf in metric_files:
@@ -166,7 +166,7 @@ def main():
     parser.add_argument("--dataset", choices=["brooklyn", "chicago"], required=True)
     args = parser.parse_args()
 
-    base = "/Users/umangkumar/testing"
+    base = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     log_dir = os.path.join(base, "logs", args.dataset)
     fig_dir = os.path.join(base, "figures")
     os.makedirs(fig_dir, exist_ok=True)

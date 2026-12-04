@@ -14,13 +14,14 @@ def main():
     parser.add_argument("--patience", type=int, default=15)
     args = parser.parse_args()
 
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     env = os.environ.copy()
-    env["PYTHONPATH"] = "/Users/umangkumar/testing"
+    env["PYTHONPATH"] = repo_root
 
     npz_path = (
-        "/Users/umangkumar/testing/data/processed/brooklyn_2021.npz"
+        os.path.join(repo_root, "data", "processed", "brooklyn_2021.npz")
         if args.dataset == "brooklyn"
-        else "/Users/umangkumar/testing/data/processed/chicago_2022.npz"
+        else os.path.join(repo_root, "data", "processed", "chicago_2022.npz")
     )
     if not os.path.exists(npz_path):
         mod = (

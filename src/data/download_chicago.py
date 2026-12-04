@@ -13,7 +13,8 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
-RAW_DIR = "/Users/umangkumar/testing/data/raw/chicago"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+RAW_DIR = os.path.join(REPO_ROOT, "data", "raw", "chicago")
 
 
 def curl_download(url: str, out_path: str = None, timeout: int = 90, retries: int = 10) -> bytes:

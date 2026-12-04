@@ -14,7 +14,8 @@ import pandas as pd
 
 from src.data.geo_utils import load_brooklyn_67_zones
 
-RAW_DIR = "/Users/umangkumar/testing/data/raw/brooklyn"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+RAW_DIR = os.path.join(REPO_ROOT, "data", "raw", "brooklyn")
 
 
 def curl_download(url: str, out_path: str = None, timeout: int = 120, retries: int = 4) -> bytes:
@@ -274,7 +275,7 @@ def download_speeds_2021() -> str:
 
 def main():
     os.makedirs(RAW_DIR, exist_ok=True)
-    zone_ids, _ = load_brooklyn_67_zones("/Users/umangkumar/testing/data/raw/taxi_zones.zip")
+    zone_ids, _ = load_brooklyn_67_zones(os.path.join(REPO_ROOT, "data", "raw", "taxi_zones.zip"))
     download_crashes_2021()
     download_weather_2021()
     download_centerlines()

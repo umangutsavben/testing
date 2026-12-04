@@ -1,0 +1,9 @@
+# Raw downloads are excluded (too large for GitHub; processed .npz tensors are tracked)
+data/raw/
+**/__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+*.part
+.ipynb_checkpoints/
+
